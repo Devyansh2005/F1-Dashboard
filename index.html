@@ -3187,7 +3187,13 @@
     // Live API Fetching
     (async function () {
       try {
-        const fetchJSON = async (url) => { const r = await fetch(url); return r.json(); };
+        // Throw on HTTP errors (e.g. 429 rate limit) so the caller's .catch() turns it into null
+        // instead of handing back an error body that has no MRData.
+        const fetchJSON = async (url) => {
+          const r = await fetch(url);
+          if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
+          return r.json();
+        };
 
         const getTeamColor = (id) => {
           const map = {
@@ -3209,7 +3215,7 @@
 
         let dynamicTicker = [];
 
-        if (drvRes) {
+        if (drvRes?.MRData) {
           const drvList = drvRes.MRData.StandingsTable.StandingsLists[0]?.DriverStandings || [];
           const maxDrvPts = parseInt(drvList[0]?.points || 1);
           if (drvList.length > 0) {
@@ -3239,13 +3245,13 @@
               codeEl.style.background = color;
               codeEl.style.color = ['sauber', 'mercedes', 'williams'].includes(teamId) ? '#000' : '#fff';
             }
-            const teamEl = row.querySelector('.driver-team'); teamEl && (teamEl.innerHTML = `${d.Constructors[0]?.name || ''} · ${d.Driver.nationality}`);
+            const teamEl = row.querySelector('.driver-team'); teamEl && (teamEl.textContent = `${d.Constructors[0]?.name || ''} · ${d.Driver.nationality}`);
             const ptsEl = row.querySelector('.driver-pts'); ptsEl && (ptsEl.textContent = d.points);
             const barEl = row.querySelector('.driver-bar-fill'); barEl && (barEl.style.width = Math.max(2, (d.points / maxDrvPts) * 100) + '%');
           });
         }
 
-        if (conRes) {
+        if (conRes?.MRData) {
           const conList = conRes.MRData.StandingsTable.StandingsLists[0]?.ConstructorStandings || [];
           if (conList.length > 0) {
             dynamicTicker.push({ sym: 'WCC', val: conList[0].Constructor.name.toUpperCase(), pts: conList[0].points + ' pts' });
@@ -3265,7 +3271,7 @@
           });
         }
 
-        if (resultsRes) {
+        if (resultsRes?.MRData) {
           const results = resultsRes.MRData.RaceTable.Races[0];
           if (results) {
             const head = document.querySelector('.podium-head');
@@ -3281,7 +3287,7 @@
           }
         }
 
-        if (calRes) {
+        if (calRes?.MRData) {
           const races = calRes.MRData.RaceTable.Races;
           const now = new Date();
           let nextFound = false;
@@ -3317,7 +3323,7 @@
           });
         }
 
-        if (newsRes && newsRes.items) {
+        if (Array.isArray(newsRes?.items)) {
           const items = newsRes.items.slice(0, 4);
           const newsBlocks = document.querySelectorAll('.news-item');
           items.forEach((item, i) => {
