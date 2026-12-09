@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Standings · The Pit Wall</title>
+  <meta name="description" content="Full F1 driver and constructor standings with a points progression chart, updated automatically.">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%81%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://api.jolpi.ca" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/pages.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script src="assets/js/f1-data.js" defer></script>
+  <script src="assets/js/f1-ui.js" defer></script>
+  <script src="assets/js/chart.js" defer></script>
+  <script src="assets/js/standings.js" defer></script>
+</head>
+
+<body>
+  <nav id="site-nav"></nav>
+
+  <main class="page">
+    <header class="page-head">
+      <div>
+        <div class="eyebrow" id="eyebrow">Season</div>
+        <h1 class="page-title">Championship <em>Standings</em></h1>
+      </div>
+      <p class="page-sub" id="pageSub">Loading the latest standings…</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Championship">
+      <button role="tab" id="tab-drivers" aria-controls="drivers" aria-selected="true">Drivers</button>
+      <button role="tab" id="tab-constructors" aria-controls="constructors" aria-selected="false">Constructors</button>
+    </div>
+
+    <section id="drivers" role="tabpanel" aria-labelledby="tab-drivers">
+      <div class="card chart-card">
+        <div class="chart-head">
+          <h2>Points <em>progression</em></h2>
+          <p class="muted mono">Top 5 and your driver · race + sprint points by round</p>
+        </div>
+        <div id="driverChart"><div class="skeleton" style="height:300px"></div></div>
+      </div>
+      <h2 class="section-title">Drivers' <em>Championship</em></h2>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>Pos</th><th>Driver</th><th class="hide-sm">Team</th><th class="num">Wins</th><th class="num">Points</th><th class="num hide-sm">Gap</th><th class="hide-sm" style="width:22%"></th></tr>
+          </thead>
+          <tbody id="driverTable"><tr><td colspan="7"><div class="skeleton"></div></td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="constructors" role="tabpanel" aria-labelledby="tab-constructors" hidden>
+      <div class="card chart-card">
+        <div class="chart-head">
+          <h2>Points <em>progression</em></h2>
+          <p class="muted mono">Top 5 and your team · race + sprint points by round</p>
+        </div>
+        <div id="conChart"><div class="skeleton" style="height:300px"></div></div>
+      </div>
+      <h2 class="section-title">Constructors' <em>Championship</em></h2>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>Pos</th><th>Team</th><th class="num">Wins</th><th class="num">Points</th><th class="num hide-sm">Gap</th><th class="hide-sm" style="width:30%"></th></tr>
+          </thead>
+          <tbody id="conTable"><tr><td colspan="6"><div class="skeleton"></div></td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="page-foot">
+      <span>Data: Jolpica F1 API · refreshes automatically</span>
+      <span>★ = your favourite · change it on the <a href="index.html">dashboard</a></span>
+    </footer>
+  </main>
+</body>
+
+</html>
