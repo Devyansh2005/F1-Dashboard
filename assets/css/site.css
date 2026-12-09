@@ -1,0 +1,85 @@
+/* Site-wide navigation bar. Uses literal colours (not page variables) because
+   the Drivers page has its own dark palette with different variable meanings. */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 150; /* below the circuit modal and driver drawer (200+) */
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 clamp(16px, 4vw, 48px);
+  height: 52px;
+  background: rgba(10, 10, 10, 0.92);
+  backdrop-filter: saturate(140%) blur(10px);
+  -webkit-backdrop-filter: saturate(140%) blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+.site-nav-brand {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: 18px;
+  color: #f2ece0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.site-nav-brand em { color: #ff2010; font-style: italic; }
+.site-nav-links {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+}
+.site-nav-links::-webkit-scrollbar { display: none; }
+.site-nav-links a {
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(242, 236, 224, 0.62);
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 2px;
+  white-space: nowrap;
+  transition: color .2s ease, background .2s ease;
+}
+.site-nav-links a:hover,
+.site-nav-links a:focus-visible { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.site-nav-links a[aria-current="page"] { color: #fff; box-shadow: inset 0 -2px 0 #e10600; }
+.site-nav-status {
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(242, 236, 224, 0.45);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.site-nav-status:not(:empty)::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2fd36b;
+}
+.site-nav-status[data-state="error"]::before { background: #ff2010; }
+.site-nav-status[data-state="loading"]::before { background: #d4a017; }
+@media (max-width: 720px) {
+  .site-nav { gap: 12px; }
+  .site-nav-status { display: none; }
+  .site-nav-brand { font-size: 16px; }
+}
+
+:focus-visible { outline: 2px solid #ff2010; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.flag-img { display: inline-block; height: 1em; width: auto; vertical-align: -0.12em; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); }
