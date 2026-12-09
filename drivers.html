@@ -4,14 +4,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Driver Profiles · F1 Pit Wall</title>
-  <meta name="description" content="Explore interactive, high-fidelity biographical and professional profiles of F1 drivers, in the style of Kym Millman.">
+  <title>Drivers · The Pit Wall</title>
+  <meta name="description" content="Explore interactive, high-fidelity biographical and professional profiles of F1 drivers.">
   
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Outfit:wght@300;400;600;800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
   
+  <link rel="preconnect" href="https://api.jolpi.ca" crossorigin>
+  <link rel="stylesheet" href="assets/css/site.css">
   <style>
     :root {
       --bg: #050505;
@@ -584,10 +586,28 @@
         gap: 16px;
       }
     }
+    /* live-data additions */
+    button.driver-card { font: inherit; color: inherit; text-align: left; padding: 0; width: 100%; }
+    button.driver-card:focus-visible { outline: 2px solid var(--racing-hot); outline-offset: 2px; }
+    .driver-nationality-text .flag-img { height: 11px; margin-right: 4px; }
+    a.interactive-icon { text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+    .season-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; margin-top: 10px; }
+    .ss-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; text-decoration: none; color: var(--ink-1); background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); font-family: 'JetBrains Mono', monospace; transition: transform .15s ease; }
+    .ss-cell:hover { transform: translateY(-2px); }
+    .ss-r { font-size: 9px; color: var(--ink-3); }
+    .ss-p { font-size: 13px; font-weight: 800; }
+    .ss-cell.points { background: rgba(255,255,255,0.09); }
+    .ss-cell.podium { background: rgba(212,160,23,0.25); border-color: rgba(212,160,23,0.6); }
+    .ss-cell.p1 { background: #d4a017; color: #000; border-color: #d4a017; }
+    .ss-cell.p1 .ss-r { color: rgba(0,0,0,0.6); }
+    .ss-cell.dnf { color: var(--racing-hot); }
+    .skeleton-line { height: 40px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.1), rgba(255,255,255,.04)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; grid-column: 1/-1; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
   </style>
 </head>
 
 <body>
+  <nav id="site-nav"></nav>
 
   <header>
     <div class="brand-group">
@@ -599,31 +619,24 @@
 
   <div class="container">
     
-    <!-- Backend Connection Warning Banner -->
+    <!-- Shown only when live data cannot be loaded -->
     <div class="status-banner" id="statusBanner">
-      <div class="status-text" id="statusText">
-        ⚠️ <strong>Backend Server Offline</strong>. Run <code>node backend/server.js</code> to connect the SQLite Database. Using local fallback data.
-      </div>
+      <div class="status-text" id="statusText">⚠️ <strong>Live data unavailable.</strong> Showing the last saved copy; the page retries automatically.</div>
     </div>
 
     <!-- Filter Bar -->
     <div class="filter-bar">
       <div class="search-box">
-        <input type="text" id="searchInput" placeholder="Search by name, code, nationality...">
+        <input type="text" id="searchInput" placeholder="Search by name, code, nationality..." aria-label="Search drivers">
       </div>
       
-      <select class="filter-select" id="teamFilter">
+      <select class="filter-select" id="teamFilter" aria-label="Filter by team">
         <option value="">All Teams</option>
-        <option value="Mercedes">Mercedes-AMG</option>
-        <option value="Ferrari">Scuderia Ferrari</option>
-        <option value="Red Bull">Red Bull Racing</option>
-        <option value="McLaren">McLaren</option>
-        <option value="Alpine">Alpine</option>
-        <option value="Racing Bulls">Racing Bulls</option>
-        <option value="Williams">Williams</option>
-        <option value="Haas">Haas F1</option>
-        <option value="Sauber">Sauber / Audi</option>
-        <option value="Aston Martin">Aston Martin</option>
+      </select>
+      <select class="filter-select" id="sortBy" aria-label="Sort drivers">
+        <option value="standing">Sort: Championship</option>
+        <option value="name">Sort: Name</option>
+        <option value="number">Sort: Car number</option>
       </select>
     </div>
 
@@ -635,9 +648,9 @@
   </div>
 
   <!-- Profile Overlay Drawer -->
-  <div class="profile-overlay" id="profileOverlay" onclick="closeProfile()">
-    <div class="profile-drawer" id="profileDrawer" onclick="event.stopPropagation()">
-      <button class="close-btn" onclick="closeProfile()" aria-label="Close profile">✕</button>
+  <div class="profile-overlay" id="profileOverlay" aria-hidden="true">
+    <div class="profile-drawer" id="profileDrawer" role="dialog" aria-modal="true" aria-label="Driver profile">
+      <button class="close-btn" id="closeProfile" aria-label="Close profile">✕</button>
       
       <div class="drawer-hero" id="drawerHero">
         <!-- Hero Details Rendered Dynamically -->
@@ -711,13 +724,23 @@
         </div>
 
         <div class="info-section">
-          <h3 class="section-title">Kym Millman Photography</h3>
-          <span class="info-label">Social &amp; Photography Intel</span>
+          <h3 class="section-title" id="seasonTitle">This Season</h3>
+          <div class="info-grid">
+            <div class="info-item"><span class="info-label">Championship</span><span class="info-val mono" id="profilePos">—</span></div>
+            <div class="info-item"><span class="info-label">Points</span><span class="info-val mono" id="profilePts">—</span></div>
+            <div class="info-item"><span class="info-label">Wins</span><span class="info-val mono" id="profileSeasonWins">—</span></div>
+            <div class="info-item"><span class="info-label">Best Finish</span><span class="info-val mono" id="profileBest">—</span></div>
+          </div>
+          <span class="info-label" style="display:block;margin-top:18px">Finishing position by round</span>
+          <div class="season-strip" id="seasonStrip"></div>
+        </div>
+
+        <div class="info-section">
+          <h3 class="section-title">Links</h3>
           <div class="icon-list">
-            <div class="interactive-icon" title="View Racing Gallery" onclick="alert('Viewing high-res trackside shots gallery...')">📷</div>
-            <div class="interactive-icon" title="Helmet Closeups" onclick="alert('Viewing detailed lid art portfolio...')">🪖</div>
-            <div class="interactive-icon" title="Paddock Walk Intel" onclick="alert('Viewing Kym Millman paddock walk profile vlog...')">🎥</div>
-            <div class="interactive-icon" title="Wikipedia Biography" id="profileWiki" onclick="window.open(this.dataset.url, '_blank')">🌐</div>
+            <a class="interactive-icon" id="profileWiki" href="#" target="_blank" rel="noopener noreferrer" title="Wikipedia biography" aria-label="Wikipedia biography">🌐</a>
+            <a class="interactive-icon" id="profileResults" href="results.html" title="Latest race results" aria-label="Latest race results">🏁</a>
+            <a class="interactive-icon" href="standings.html" title="Championship standings" aria-label="Championship standings">📈</a>
           </div>
         </div>
       </div>
@@ -729,931 +752,10 @@
     <div class="f-brand">The <em>Pit Wall</em></div>
   </footer>
 
-  <script>
-    const API_URL = 'http://localhost:3000/api';
-    let driversData = [];
-
-    // Fallback static data in case the server is offline
-    const fallbackDrivers = [
-      {
-            "driverId": "albon",
-            "code": "ALB",
-            "permanentNumber": 23,
-            "givenName": "Alexander",
-            "familyName": "Albon",
-            "nationality": "Thai",
-            "team": "Williams",
-            "imageUrl": "/images/drivers/albon.jpg"
-      },
-      {
-            "driverId": "alonso",
-            "code": "ALO",
-            "permanentNumber": 14,
-            "givenName": "Fernando",
-            "familyName": "Alonso",
-            "nationality": "Spanish",
-            "team": "Aston Martin",
-            "imageUrl": "/images/drivers/alonso.jpg"
-      },
-      {
-            "driverId": "antonelli",
-            "code": "ANT",
-            "permanentNumber": 12,
-            "givenName": "Andrea Kimi",
-            "familyName": "Antonelli",
-            "nationality": "Italian",
-            "team": "Mercedes-AMG",
-            "imageUrl": "/images/drivers/antonelli.jpg"
-      },
-      {
-            "driverId": "bearman",
-            "code": "BEA",
-            "permanentNumber": 87,
-            "givenName": "Oliver",
-            "familyName": "Bearman",
-            "nationality": "British",
-            "team": "Haas F1 Team",
-            "imageUrl": "/images/drivers/bearman.jpg"
-      },
-      {
-            "driverId": "bortoleto",
-            "code": "BOR",
-            "permanentNumber": 5,
-            "givenName": "Gabriel",
-            "familyName": "Bortoleto",
-            "nationality": "Brazilian",
-            "team": "Audi",
-            "imageUrl": "/images/drivers/bortoleto.jpg"
-      },
-      {
-            "driverId": "bottas",
-            "code": "BOT",
-            "permanentNumber": 77,
-            "givenName": "Valtteri",
-            "familyName": "Bottas",
-            "nationality": "Finnish",
-            "team": "Cadillac F1 Team",
-            "imageUrl": "/images/drivers/bottas.jpg"
-      },
-      {
-            "driverId": "colapinto",
-            "code": "COL",
-            "permanentNumber": 43,
-            "givenName": "Franco",
-            "familyName": "Colapinto",
-            "nationality": "Argentine",
-            "team": "Alpine F1 Team",
-            "imageUrl": "/images/drivers/colapinto.jpg"
-      },
-      {
-            "driverId": "gasly",
-            "code": "GAS",
-            "permanentNumber": 10,
-            "givenName": "Pierre",
-            "familyName": "Gasly",
-            "nationality": "French",
-            "team": "Alpine",
-            "imageUrl": "/images/drivers/gasly.jpg"
-      },
-      {
-            "driverId": "hadjar",
-            "code": "HAD",
-            "permanentNumber": 6,
-            "givenName": "Isack",
-            "familyName": "Hadjar",
-            "nationality": "French",
-            "team": "Red Bull Racing",
-            "imageUrl": "/images/drivers/hadjar.jpg"
-      },
-      {
-            "driverId": "hamilton",
-            "code": "HAM",
-            "permanentNumber": 44,
-            "givenName": "Lewis",
-            "familyName": "Hamilton",
-            "nationality": "British",
-            "team": "Scuderia Ferrari",
-            "imageUrl": "/images/drivers/hamilton.jpg"
-      },
-      {
-            "driverId": "hulkenberg",
-            "code": "HUL",
-            "permanentNumber": 27,
-            "givenName": "Nico",
-            "familyName": "Hülkenberg",
-            "nationality": "German",
-            "team": "Audi",
-            "imageUrl": "/images/drivers/hulkenberg.jpg"
-      },
-      {
-            "driverId": "lawson",
-            "code": "LAW",
-            "permanentNumber": 30,
-            "givenName": "Liam",
-            "familyName": "Lawson",
-            "nationality": "New Zealander",
-            "team": "Racing Bulls",
-            "imageUrl": "/images/drivers/lawson.jpg"
-      },
-      {
-            "driverId": "leclerc",
-            "code": "LEC",
-            "permanentNumber": 16,
-            "givenName": "Charles",
-            "familyName": "Leclerc",
-            "nationality": "Monegasque",
-            "team": "Scuderia Ferrari",
-            "imageUrl": "/images/drivers/leclerc.jpg"
-      },
-      {
-            "driverId": "arvid_lindblad",
-            "code": "LIN",
-            "permanentNumber": 41,
-            "givenName": "Arvid",
-            "familyName": "Lindblad",
-            "nationality": "British",
-            "team": "RB F1 Team",
-            "imageUrl": "/images/drivers/lindblad.jpg"
-      },
-      {
-            "driverId": "norris",
-            "code": "NOR",
-            "permanentNumber": 1,
-            "givenName": "Lando",
-            "familyName": "Norris",
-            "nationality": "British",
-            "team": "McLaren",
-            "imageUrl": "/images/drivers/norris.jpg"
-      },
-      {
-            "driverId": "ocon",
-            "code": "OCO",
-            "permanentNumber": 31,
-            "givenName": "Esteban",
-            "familyName": "Ocon",
-            "nationality": "French",
-            "team": "Haas F1 Team",
-            "imageUrl": "/images/drivers/ocon.jpg"
-      },
-      {
-            "driverId": "piastri",
-            "code": "PIA",
-            "permanentNumber": 81,
-            "givenName": "Oscar",
-            "familyName": "Piastri",
-            "nationality": "Australian",
-            "team": "McLaren",
-            "imageUrl": "/images/drivers/piastri.jpg"
-      },
-      {
-            "driverId": "perez",
-            "code": "PER",
-            "permanentNumber": 11,
-            "givenName": "Sergio",
-            "familyName": "Pérez",
-            "nationality": "Mexican",
-            "team": "Cadillac F1 Team",
-            "imageUrl": "/images/drivers/perez.jpg"
-      },
-      {
-            "driverId": "russell",
-            "code": "RUS",
-            "permanentNumber": 63,
-            "givenName": "George",
-            "familyName": "Russell",
-            "nationality": "British",
-            "team": "Mercedes-AMG",
-            "imageUrl": "/images/drivers/russell.jpg"
-      },
-      {
-            "driverId": "sainz",
-            "code": "SAI",
-            "permanentNumber": 55,
-            "givenName": "Carlos",
-            "familyName": "Sainz",
-            "nationality": "Spanish",
-            "team": "Williams",
-            "imageUrl": "/images/drivers/sainz.jpg"
-      },
-      {
-            "driverId": "stroll",
-            "code": "STR",
-            "permanentNumber": 18,
-            "givenName": "Lance",
-            "familyName": "Stroll",
-            "nationality": "Canadian",
-            "team": "Aston Martin",
-            "imageUrl": "/images/drivers/stroll.jpg"
-      },
-      {
-            "driverId": "max_verstappen",
-            "code": "VER",
-            "permanentNumber": 3,
-            "givenName": "Max",
-            "familyName": "Verstappen",
-            "nationality": "Dutch",
-            "team": "Red Bull",
-            "imageUrl": "/images/drivers/verstappen.jpg"
-      }
-];
-
-    const fallbackProfiles = {
-      "albon": {
-            "driverId": "albon",
-            "permanentNumber": 23,
-            "code": "ALB",
-            "url": "http://en.wikipedia.org/wiki/Alexander_Albon",
-            "givenName": "Alexander",
-            "familyName": "Albon",
-            "dateOfBirth": "1996-03-23",
-            "nationality": "Thai",
-            "placeOfBirth": "London, UK",
-            "height": "1.86 m",
-            "weight": "74 kg",
-            "team": "Williams",
-            "firstRace": "2019 Australian Grand Prix",
-            "careerPodiums": 2,
-            "careerWins": 0,
-            "manager": "Kiefer Sutherland Management",
-            "trainer": "Patrick Ivie",
-            "languages": "English, Thai",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/albon.jpg"
-      },
-      "alonso": {
-            "driverId": "alonso",
-            "permanentNumber": 14,
-            "code": "ALO",
-            "url": "http://en.wikipedia.org/wiki/Fernando_Alonso",
-            "givenName": "Fernando",
-            "familyName": "Alonso",
-            "dateOfBirth": "1981-07-29",
-            "nationality": "Spanish",
-            "placeOfBirth": "Oviedo, Asturias, Spain",
-            "height": "1.71 m",
-            "weight": "68 kg",
-            "team": "Aston Martin",
-            "firstRace": "2001 Australian Grand Prix",
-            "careerPodiums": 106,
-            "careerWins": 32,
-            "manager": "Flavio Briatore",
-            "trainer": "Fabrizio Borra",
-            "languages": "Spanish, English, Italian",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/alonso.jpg"
-      },
-      "antonelli": {
-            "driverId": "antonelli",
-            "permanentNumber": 12,
-            "code": "ANT",
-            "url": "https://en.wikipedia.org/wiki/Andrea_Kimi_Antonelli",
-            "givenName": "Andrea Kimi",
-            "familyName": "Antonelli",
-            "dateOfBirth": "2006-08-25",
-            "nationality": "Italian",
-            "placeOfBirth": "Bologna, Italy",
-            "height": "1.76 m",
-            "weight": "63 kg",
-            "team": "Mercedes-AMG",
-            "firstRace": "2026 Bahrain Grand Prix",
-            "careerPodiums": 5,
-            "careerWins": 5,
-            "manager": "Toto Wolff",
-            "trainer": "Mercedes Staff",
-            "languages": "Italian, English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/antonelli.jpg"
-      },
-      "bearman": {
-            "driverId": "bearman",
-            "permanentNumber": 87,
-            "code": "BEA",
-            "url": "http://en.wikipedia.org/wiki/Oliver_Bearman",
-            "givenName": "Oliver",
-            "familyName": "Bearman",
-            "dateOfBirth": "2005-05-08",
-            "nationality": "British",
-            "placeOfBirth": "Chelmsford, Essex, UK",
-            "height": "1.75 m",
-            "weight": "65 kg",
-            "team": "Haas F1 Team",
-            "firstRace": "2024 Saudi Arabian Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Nicolas Todt",
-            "trainer": "N/A",
-            "languages": "English, Italian",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/bearman.jpg"
-      },
-      "bortoleto": {
-            "driverId": "bortoleto",
-            "permanentNumber": 5,
-            "code": "BOR",
-            "url": "https://en.wikipedia.org/wiki/Gabriel_Bortoleto",
-            "givenName": "Gabriel",
-            "familyName": "Bortoleto",
-            "dateOfBirth": "2004-10-14",
-            "nationality": "Brazilian",
-            "placeOfBirth": "São Paulo, Brazil",
-            "height": "1.73 m",
-            "weight": "63 kg",
-            "team": "Audi",
-            "firstRace": "2026 Bahrain Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Fernando Alonso Management",
-            "trainer": "N/A",
-            "languages": "Portuguese, English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/bortoleto.jpg"
-      },
-      "bottas": {
-            "driverId": "bottas",
-            "permanentNumber": 77,
-            "code": "BOT",
-            "url": "http://en.wikipedia.org/wiki/Valtteri_Bottas",
-            "givenName": "Valtteri",
-            "familyName": "Bottas",
-            "dateOfBirth": "1989-08-28",
-            "nationality": "Finnish",
-            "placeOfBirth": "Nastola, Finland",
-            "height": "1.73 m",
-            "weight": "69 kg",
-            "team": "Cadillac F1 Team",
-            "firstRace": "2013 Australian Grand Prix",
-            "careerPodiums": 67,
-            "careerWins": 10,
-            "manager": "Didier Coton",
-            "trainer": "Antti Vierula",
-            "languages": "Finnish, English",
-            "helmetBrand": "Stilo",
-            "imageUrl": "/images/drivers/bottas.jpg"
-      },
-      "colapinto": {
-            "driverId": "colapinto",
-            "permanentNumber": 43,
-            "code": "COL",
-            "url": "http://en.wikipedia.org/wiki/Franco_Colapinto",
-            "givenName": "Franco",
-            "familyName": "Colapinto",
-            "dateOfBirth": "2003-05-27",
-            "nationality": "Argentine",
-            "placeOfBirth": "Buenos Aires, Argentina",
-            "height": "1.73 m",
-            "weight": "67 kg",
-            "team": "Alpine F1 Team",
-            "firstRace": "2024 Italian Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Jamie Campbell-Walter",
-            "trainer": "N/A",
-            "languages": "Spanish, English, Italian",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/colapinto.jpg"
-      },
-      "gasly": {
-            "driverId": "gasly",
-            "permanentNumber": 10,
-            "code": "GAS",
-            "url": "http://en.wikipedia.org/wiki/Pierre_Gasly",
-            "givenName": "Pierre",
-            "familyName": "Gasly",
-            "dateOfBirth": "1996-02-07",
-            "nationality": "French",
-            "placeOfBirth": "Rouen, Normandy, France",
-            "height": "1.77 m",
-            "weight": "70 kg",
-            "team": "Alpine",
-            "firstRace": "2017 Malaysian Grand Prix",
-            "careerPodiums": 4,
-            "careerWins": 1,
-            "manager": "Guillaume Le Goff",
-            "trainer": "Pyry Salmela",
-            "languages": "French, English, Italian",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/gasly.jpg"
-      },
-      "hadjar": {
-            "driverId": "hadjar",
-            "permanentNumber": 6,
-            "code": "HAD",
-            "url": "https://en.wikipedia.org/wiki/Isack_Hadjar",
-            "givenName": "Isack",
-            "familyName": "Hadjar",
-            "dateOfBirth": "2004-09-28",
-            "nationality": "French",
-            "placeOfBirth": "Paris, Île-de-France, France",
-            "height": "1.70 m",
-            "weight": "62 kg",
-            "team": "Red Bull Racing",
-            "firstRace": "2026 Bahrain Grand Prix",
-            "careerPodiums": 1,
-            "careerWins": 0,
-            "manager": "Red Bull Academy",
-            "trainer": "Red Bull Trainer",
-            "languages": "French, English",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/hadjar.jpg"
-      },
-      "hamilton": {
-            "driverId": "hamilton",
-            "permanentNumber": 44,
-            "code": "HAM",
-            "url": "http://en.wikipedia.org/wiki/Lewis_Hamilton",
-            "givenName": "Lewis",
-            "familyName": "Hamilton",
-            "dateOfBirth": "1985-01-07",
-            "nationality": "British",
-            "placeOfBirth": "Stevenage, Hertfordshire, UK",
-            "height": "1.74 m",
-            "weight": "73 kg",
-            "team": "Scuderia Ferrari",
-            "firstRace": "2007 Australian Grand Prix",
-            "careerPodiums": 202,
-            "careerWins": 104,
-            "manager": "Penni Thow",
-            "trainer": "Steve Lord",
-            "languages": "English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/hamilton.jpg"
-      },
-      "hulkenberg": {
-            "driverId": "hulkenberg",
-            "permanentNumber": 27,
-            "code": "HUL",
-            "url": "http://en.wikipedia.org/wiki/Nico_H%C3%BClkenberg",
-            "givenName": "Nico",
-            "familyName": "Hülkenberg",
-            "dateOfBirth": "1987-08-19",
-            "nationality": "German",
-            "placeOfBirth": "Emmerich am Rhein, Germany",
-            "height": "1.84 m",
-            "weight": "74 kg",
-            "team": "Audi",
-            "firstRace": "2010 Bahrain Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Werner Heinz",
-            "trainer": "Mike Caulfield",
-            "languages": "German, English",
-            "helmetBrand": "Schuberth",
-            "imageUrl": "/images/drivers/hulkenberg.jpg"
-      },
-      "lawson": {
-            "driverId": "lawson",
-            "permanentNumber": 30,
-            "code": "LAW",
-            "url": "http://en.wikipedia.org/wiki/Liam_Lawson",
-            "givenName": "Liam",
-            "familyName": "Lawson",
-            "dateOfBirth": "2002-02-11",
-            "nationality": "New Zealander",
-            "placeOfBirth": "Hastings, Hawke's Bay, New Zealand",
-            "height": "1.74 m",
-            "weight": "65 kg",
-            "team": "Racing Bulls",
-            "firstRace": "2023 Dutch Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Ken Smith",
-            "trainer": "Racing Bulls Trainer",
-            "languages": "English",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/lawson.jpg"
-      },
-      "leclerc": {
-            "driverId": "leclerc",
-            "permanentNumber": 16,
-            "code": "LEC",
-            "url": "http://en.wikipedia.org/wiki/Charles_Leclerc",
-            "givenName": "Charles",
-            "familyName": "Leclerc",
-            "dateOfBirth": "1997-10-16",
-            "nationality": "Monegasque",
-            "placeOfBirth": "Monte Carlo, Monaco",
-            "height": "1.80 m",
-            "weight": "69 kg",
-            "team": "Scuderia Ferrari",
-            "firstRace": "2018 Australian Grand Prix",
-            "careerPodiums": 32,
-            "careerWins": 6,
-            "manager": "Nicolas Todt",
-            "trainer": "Andrea Ferrari",
-            "languages": "French, Italian, English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/leclerc.jpg"
-      },
-      "arvid_lindblad": {
-            "driverId": "arvid_lindblad",
-            "permanentNumber": 41,
-            "code": "LIN",
-            "url": "https://en.wikipedia.org/wiki/Arvid_Lindblad",
-            "givenName": "Arvid",
-            "familyName": "Lindblad",
-            "dateOfBirth": "2007-08-08",
-            "nationality": "British",
-            "placeOfBirth": "London, UK",
-            "height": "1.79 m",
-            "weight": "65 kg",
-            "team": "RB F1 Team",
-            "firstRace": "2026 Bahrain Grand Prix",
-            "careerPodiums": 0,
-            "careerWins": 0,
-            "manager": "Red Bull Academy",
-            "trainer": "N/A",
-            "languages": "English, Swedish",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/lindblad.jpg"
-      },
-      "norris": {
-            "driverId": "norris",
-            "permanentNumber": 1,
-            "code": "NOR",
-            "url": "http://en.wikipedia.org/wiki/Lando_Norris",
-            "givenName": "Lando",
-            "familyName": "Norris",
-            "dateOfBirth": "1999-11-13",
-            "nationality": "British",
-            "placeOfBirth": "Bristol, Gloucestershire, UK",
-            "height": "1.70 m",
-            "weight": "68 kg",
-            "team": "McLaren",
-            "firstRace": "2019 Australian Grand Prix",
-            "careerPodiums": 26,
-            "careerWins": 2,
-            "manager": "Mark Berryman",
-            "trainer": "Jon Malvern",
-            "languages": "English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/norris.jpg"
-      },
-      "ocon": {
-            "driverId": "ocon",
-            "permanentNumber": 31,
-            "code": "OCO",
-            "url": "http://en.wikipedia.org/wiki/Esteban_Ocon",
-            "givenName": "Esteban",
-            "familyName": "Ocon",
-            "dateOfBirth": "1996-09-17",
-            "nationality": "French",
-            "placeOfBirth": "Évreux, Normandy, France",
-            "height": "1.85 m",
-            "weight": "66 kg",
-            "team": "Haas F1 Team",
-            "firstRace": "2016 Belgian Grand Prix",
-            "careerPodiums": 3,
-            "careerWins": 1,
-            "manager": "Mercedes Junior Programme",
-            "trainer": "Andy Chadwick",
-            "languages": "French, English, Spanish",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/ocon.jpg"
-      },
-      "piastri": {
-            "driverId": "piastri",
-            "permanentNumber": 81,
-            "code": "PIA",
-            "url": "http://en.wikipedia.org/wiki/Oscar_Piastri",
-            "givenName": "Oscar",
-            "familyName": "Piastri",
-            "dateOfBirth": "2001-04-06",
-            "nationality": "Australian",
-            "placeOfBirth": "Melbourne, Victoria, Australia",
-            "height": "1.78 m",
-            "weight": "68 kg",
-            "team": "McLaren",
-            "firstRace": "2023 Bahrain Grand Prix",
-            "careerPodiums": 10,
-            "careerWins": 2,
-            "manager": "Mark Webber",
-            "trainer": "Kim Keedle",
-            "languages": "English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/piastri.jpg"
-      },
-      "perez": {
-            "driverId": "perez",
-            "permanentNumber": 11,
-            "code": "PER",
-            "url": "http://en.wikipedia.org/wiki/Sergio_P%C3%A9rez",
-            "givenName": "Sergio",
-            "familyName": "Pérez",
-            "dateOfBirth": "1990-01-26",
-            "nationality": "Mexican",
-            "placeOfBirth": "Guadalajara, Jalisco, Mexico",
-            "height": "1.73 m",
-            "weight": "63 kg",
-            "team": "Cadillac F1 Team",
-            "firstRace": "2011 Australian Grand Prix",
-            "careerPodiums": 39,
-            "careerWins": 6,
-            "manager": "Julian Jakobi",
-            "trainer": "Mark Temple",
-            "languages": "Spanish, English",
-            "helmetBrand": "Schuberth",
-            "imageUrl": "/images/drivers/perez.jpg"
-      },
-      "russell": {
-            "driverId": "russell",
-            "permanentNumber": 63,
-            "code": "RUS",
-            "url": "http://en.wikipedia.org/wiki/George_Russell_(racing_driver)",
-            "givenName": "George",
-            "familyName": "Russell",
-            "dateOfBirth": "1998-02-15",
-            "nationality": "British",
-            "placeOfBirth": "King's Lynn, Norfolk, UK",
-            "height": "1.85 m",
-            "weight": "70 kg",
-            "team": "Mercedes-AMG",
-            "firstRace": "2019 Australian Grand Prix",
-            "careerPodiums": 15,
-            "careerWins": 3,
-            "manager": "Mercedes Management",
-            "trainer": "Aleix Casanovas",
-            "languages": "English",
-            "helmetBrand": "Bell",
-            "imageUrl": "/images/drivers/russell.jpg"
-      },
-      "sainz": {
-            "driverId": "sainz",
-            "permanentNumber": 55,
-            "code": "SAI",
-            "url": "http://en.wikipedia.org/wiki/Carlos_Sainz_Jr.",
-            "givenName": "Carlos",
-            "familyName": "Sainz",
-            "dateOfBirth": "1994-09-01",
-            "nationality": "Spanish",
-            "placeOfBirth": "Madrid, Spain",
-            "height": "1.78 m",
-            "weight": "66 kg",
-            "team": "Williams",
-            "firstRace": "2015 Australian Grand Prix",
-            "careerPodiums": 25,
-            "careerWins": 3,
-            "manager": "Carlos Sainz Sr.",
-            "trainer": "Rupert Manwaring",
-            "languages": "Spanish, English, Italian",
-            "helmetBrand": "Schuberth",
-            "imageUrl": "/images/drivers/sainz.jpg"
-      },
-      "stroll": {
-            "driverId": "stroll",
-            "permanentNumber": 18,
-            "code": "STR",
-            "url": "http://en.wikipedia.org/wiki/Lance_Stroll",
-            "givenName": "Lance",
-            "familyName": "Stroll",
-            "dateOfBirth": "1998-10-29",
-            "nationality": "Canadian",
-            "placeOfBirth": "Montreal, Quebec, Canada",
-            "height": "1.82 m",
-            "weight": "70 kg",
-            "team": "Aston Martin",
-            "firstRace": "2017 Australian Grand Prix",
-            "careerPodiums": 3,
-            "careerWins": 0,
-            "manager": "Lawrence Stroll",
-            "trainer": "Henry Mayowa",
-            "languages": "English, French, Italian",
-            "helmetBrand": "Arai",
-            "imageUrl": "/images/drivers/stroll.jpg"
-      },
-      "max_verstappen": {
-            "driverId": "max_verstappen",
-            "permanentNumber": 3,
-            "code": "VER",
-            "url": "http://en.wikipedia.org/wiki/Max_Verstappen",
-            "givenName": "Max",
-            "familyName": "Verstappen",
-            "dateOfBirth": "1997-09-30",
-            "nationality": "Dutch",
-            "placeOfBirth": "Hasselt, Belgium",
-            "height": "1.81 m",
-            "weight": "72 kg",
-            "team": "Red Bull",
-            "firstRace": "2015 Australian Grand Prix",
-            "careerPodiums": 106,
-            "careerWins": 61,
-            "manager": "Raymond Vermeulen",
-            "trainer": "Rupert Manwaring",
-            "languages": "Dutch, English, German",
-            "helmetBrand": "Schuberth",
-            "imageUrl": "/images/drivers/verstappen.jpg"
-      }
-};
-
-    const teamHexMap = {
-      'mercedes': '#00a19c', 'mercedes-amg': '#00a19c',
-      'ferrari': '#ef1a2d', 'scuderia ferrari': '#ef1a2d',
-      'red bull': '#0600ef', 'red bull racing': '#0600ef',
-      'mclaren': '#ff8700',
-      'aston martin': '#229955',
-      'williams': '#005aff',
-      'alpine': '#0090ff',
-      'haas': '#f0f0f0', 'haas f1': '#f0f0f0',
-      'racing bulls': '#4e7cff',
-      'audi': '#f50a20', 'sauber': '#00e701'
-    };
-
-    const teamRGBMap = {
-      'mercedes': '0, 161, 156', 'mercedes-amg': '0, 161, 156',
-      'ferrari': '239, 26, 45', 'scuderia ferrari': '239, 26, 45',
-      'red bull': '6, 0, 239', 'red bull racing': '6, 0, 239',
-      'mclaren': '255, 135, 0',
-      'aston martin': '34, 153, 85',
-      'williams': '0, 90, 255',
-      'alpine': '0, 144, 255',
-      'haas': '240, 240, 240', 'haas f1': '240, 240, 240',
-      'racing bulls': '78, 124, 255',
-      'audi': '245, 10, 32', 'sauber': '0, 231, 1'
-    };
-
-    // Initialize Page
-    window.addEventListener('DOMContentLoaded', async () => {
-      await loadDrivers();
-      
-      document.getElementById('searchInput').addEventListener('input', filterDrivers);
-      document.getElementById('teamFilter').addEventListener('change', filterDrivers);
-    });
-
-    // Fetch Drivers List
-    async function loadDrivers() {
-      try {
-        const response = await fetch(`${API_URL}/drivers`);
-        if (!response.ok) throw new Error('API server unreachable');
-        
-        driversData = await response.json();
-        console.log('Loaded drivers from Express API.');
-      } catch (err) {
-        console.warn('Backend server offline. Displaying fallback mock drivers.');
-        document.getElementById('statusBanner').style.display = 'flex';
-        driversData = fallbackDrivers;
-      }
-      
-      renderDrivers(driversData);
-    }
-
-    // Render Driver Cards
-    function renderDrivers(list) {
-      const grid = document.getElementById('driverGrid');
-      grid.innerHTML = '';
-
-      if (list.length === 0) {
-        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--ink-3); padding: 60px; font-family: 'JetBrains Mono', monospace;">No drivers match the criteria.</div>`;
-        return;
-      }
-
-      list.forEach(driver => {
-        const tColor = teamHexMap[driver.team.toLowerCase()] || '#a0a0b0';
-        const tRGB = teamRGBMap[driver.team.toLowerCase()] || '160, 160, 176';
-        
-        const card = document.createElement('div');
-        card.className = 'driver-card';
-        card.style.setProperty('--team-color', tColor);
-        card.style.setProperty('--team-color-rgb', tRGB);
-        card.onclick = () => showProfile(driver.driverId);
-
-        // Header Top
-        const cardTop = document.createElement('div');
-        cardTop.className = 'card-top';
-        cardTop.innerHTML = `
-          <span class="team-badge">${driver.team}</span>
-          <span class="driver-num-badge">${driver.permanentNumber ? String(driver.permanentNumber).padStart(2, '0') : ''}</span>
-        `;
-        card.appendChild(cardTop);
-
-        // Image Center
-        const imgWrap = document.createElement('div');
-        imgWrap.className = 'card-image-wrap';
-        if (driver.imageUrl && driver.imageUrl !== '/images/drivers/placeholder.jpg') {
-          imgWrap.innerHTML = `<img src="${driver.imageUrl}" alt="${driver.givenName} ${driver.familyName}" class="driver-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-          <div class="driver-placeholder-avatar" style="display:none;">${driver.givenName[0]}${driver.familyName[0]}</div>`;
-        } else {
-          imgWrap.innerHTML = `<div class="driver-placeholder-avatar">${driver.givenName[0]}${driver.familyName[0]}</div>`;
-        }
-        card.appendChild(imgWrap);
-
-        // Card Bottom
-        const cardBottom = document.createElement('div');
-        cardBottom.className = 'card-bottom';
-        cardBottom.innerHTML = `
-          <div>
-            <div class="driver-title-name">${driver.givenName} <span class="driver-title-surname">${driver.familyName}</span></div>
-            <div class="driver-nationality-text">${driver.nationality}</div>
-          </div>
-          <div class="driver-code-badge" style="background:${tColor}; color:${['haas', 'sauber', 'williams', 'mercedes'].includes(driver.team.toLowerCase()) ? '#000' : '#fff'}">${driver.code || 'DRV'}</div>
-        `;
-        card.appendChild(cardBottom);
-
-        grid.appendChild(card);
-      });
-    }
-
-    // Filter Logic
-    function filterDrivers() {
-      const search = document.getElementById('searchInput').value.toLowerCase();
-      const team = document.getElementById('teamFilter').value.toLowerCase();
-
-      const filtered = driversData.filter(d => {
-        const matchesSearch = 
-          d.givenName.toLowerCase().includes(search) ||
-          d.familyName.toLowerCase().includes(search) ||
-          (d.code && d.code.toLowerCase().includes(search)) ||
-          d.nationality.toLowerCase().includes(search);
-        
-        const matchesTeam = team === '' || d.team.toLowerCase().includes(team);
-
-        return matchesSearch && matchesTeam;
-      });
-
-      renderDrivers(filtered);
-    }
-
-    // Show Detailed Profile Overlay Drawer
-    async function showProfile(driverId) {
-      let details;
-      try {
-        const response = await fetch(`${API_URL}/drivers/${driverId}`);
-        if (!response.ok) throw new Error('API server response failed');
-        details = await response.json();
-      } catch (err) {
-        // Fallback profile details
-        details = fallbackProfiles[driverId] || {
-          driverId: driverId,
-          givenName: 'Driver',
-          familyName: 'Details',
-          nationality: 'Unknown',
-          team: 'Independent',
-          placeOfBirth: 'Unknown',
-          height: 'N/A',
-          weight: 'N/A',
-          firstRace: 'N/A',
-          careerPodiums: 0,
-          careerWins: 0,
-          manager: 'N/A',
-          trainer: 'N/A',
-          languages: 'N/A',
-          helmetBrand: 'N/A',
-          imageUrl: 'https://media.formula1.com/content/dam/fom-website/drivers/default-driver.png'
-        };
-      }
-
-      const tColor = teamHexMap[details.team.toLowerCase()] || '#a0a0b0';
-      const tRGB = teamRGBMap[details.team.toLowerCase()] || '160, 160, 176';
-
-      // Setup Drawer Hero Details
-      const drawerHero = document.getElementById('drawerHero');
-      drawerHero.style.setProperty('--team-color', tColor);
-      drawerHero.style.setProperty('--team-color-alpha', `rgba(${tRGB}, 0.25)`);
-      
-      const avatarHTML = details.imageUrl ? 
-        `<img src="${details.imageUrl}" alt="${details.givenName} ${details.familyName}" onerror="this.src='https://media.formula1.com/content/dam/fom-website/drivers/default-driver.png'">` : 
-        `<div style="font-size:48px; color:rgba(255,255,255,0.2); text-align:center; padding-top:40px;">${details.givenName[0]}${details.familyName[0]}</div>`;
-
-      drawerHero.innerHTML = `
-        <div class="hero-img-wrap" style="border-color:${tColor}">
-          ${avatarHTML}
-        </div>
-        <div class="hero-text-wrap">
-          <div class="hero-number" style="color:${tColor}">#${details.permanentNumber || '00'} · ${details.code || 'DRV'}</div>
-          <div class="hero-name">${details.givenName} <span style="text-transform:uppercase">${details.familyName}</span></div>
-          <div class="hero-team">${details.team}</div>
-        </div>
-      `;
-
-      // Fill in Biographical Details
-      document.getElementById('profileDob').textContent = details.dateOfBirth || 'Unknown';
-      document.getElementById('profilePob').textContent = details.placeOfBirth || 'Unknown';
-      document.getElementById('profileNationality').textContent = details.nationality || 'Unknown';
-      document.getElementById('profileLanguages').textContent = details.languages || 'N/A';
-      document.getElementById('profileHeight').textContent = details.height || 'N/A';
-      document.getElementById('profileWeight').textContent = details.weight || 'N/A';
-
-      // Fill in Career Stats
-      document.getElementById('profileFirstRace').textContent = details.firstRace || 'N/A';
-      document.getElementById('profileWins').textContent = details.careerWins !== null ? details.careerWins : '0';
-      document.getElementById('profilePodiums').textContent = details.careerPodiums !== null ? details.careerPodiums : '0';
-      document.getElementById('profileHelmet').textContent = details.helmetBrand || 'N/A';
-
-      // Fill in Support Details
-      document.getElementById('profileManager').textContent = details.manager || 'N/A';
-      document.getElementById('profileTrainer').textContent = details.trainer || 'N/A';
-
-      // Wiki link
-      const wiki = document.getElementById('profileWiki');
-      wiki.dataset.url = details.url || 'https://www.formula1.com';
-
-      // Open Overlay Drawer
-      document.getElementById('profileOverlay').classList.add('active');
-    }
-
-    // Close Profile Overlay
-    function closeProfile() {
-      document.getElementById('profileOverlay').classList.remove('active');
-    }
-  </script>
+  <script src="assets/js/f1-data.js"></script>
+  <script src="assets/js/f1-ui.js"></script>
+  <script src="assets/js/driver-bios.js"></script>
+  <script src="assets/js/drivers.js"></script>
 </body>
 
 </html>
